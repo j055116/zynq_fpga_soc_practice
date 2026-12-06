@@ -6,6 +6,8 @@
 *.log
 
 # Simulator work directories
+/lesson03/build/
+/lesson04/build/
 xsim.dir/
 .Xil/
 work/

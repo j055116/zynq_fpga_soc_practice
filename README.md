@@ -16,6 +16,10 @@ A practice repository for Zynq, FPGA, and SoC development.
   - [RTL 與 testbench 導覽 / RTL and Testbench Guide (HTML)](lesson02/README.html)
   - [AXI4-Lite 與 AXI4-Stream 入門 / Interface Primer (HTML)](lesson02/axi_interfaces.html)
   - [國語教學影片 / Mandarin Tutorial Video (MP4)](lesson02/lesson02_axi_tutorial_zh-TW_natural.mp4)
+- [Lesson 03 — AXI4-Stream 加一模擬 / Increment Simulation (HTML)](lesson03/README.html)
+  - [國語教學影片 / Mandarin Tutorial Video (MP4)](lesson03/lesson03_axis_increment_zh-TW.mp4)
+- [Lesson 04 — AXI4-Stream FIFO 模擬 (HTML)](lesson04/README.html)
+  - [國語教學影片 / Mandarin Tutorial Video (MP4)](lesson04/lesson04_axis_fifo_zh-TW.mp4)
 
 ## 執行 Lesson 01 / Run Lesson 01
 

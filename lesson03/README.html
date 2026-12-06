@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lesson 03 · AXI4-Stream 加一模擬</title>
+  <style>
+    :root { color-scheme: light; font-family: "Microsoft JhengHei", system-ui, sans-serif; color: #172738; background: #f1f5f8; }
+    body { max-width: 56rem; margin: auto; padding: 2rem clamp(1rem, 5vw, 3rem) 4rem; line-height: 1.7; }
+    header { border-top: .35rem solid #087e70; padding-top: 1rem; }
+    h1 { font-size: clamp(1.8rem, 5vw, 2.8rem); line-height: 1.2; margin: .35rem 0; }
+    h2 { line-height: 1.25; margin-top: 0; }
+    section { margin-top: 1.4rem; padding: clamp(1rem, 4vw, 2rem); background: #fff; border-radius: .75rem; }
+    a { color: #00665c; }
+    pre { padding: 1rem; overflow: auto; background: #112439; color: #f2f8ff; border-radius: .4rem; }
+    video { width: 100%; border-radius: .4rem; background: #112439; display: block; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { padding: .45rem .7rem; border-bottom: 1px solid #d7e2eb; text-align: left; }
+    .scroll { overflow-x: auto; }
+    .diagram { color: #00665c; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <header>
+    <b>Lesson 03 · AXI4-Stream</b>
+    <h1>串流資料加一模擬</h1>
+    <p>用一個 32 位元加一電路，觀察資料如何握手、等待和跨越封包邊界。此課程依照課程概要重建，可在電腦上用 Icarus Verilog 執行。</p>
+  </header>
+  <main>
+    <section>
+      <h2>國語教學影片</h2>
+      <video controls preload="metadata" src="lesson03_axis_increment_zh-TW.mp4"></video>
+      <p>搭配繁體中文字幕重點提示與台灣國語合成旁白。<a href="lesson03_axis_increment_zh-TW.mp4">開啟 MP4</a></p>
+    </section>
+    <section>
+      <h2>電路和測試平台各做什麼</h2>
+      <p class="diagram">測試平台送資料 → 加一並存入單級暫存器 → 測試平台接收並比對</p>
+      <p><a href="rtl/axis_increment.v">axis_increment.v</a> 在輸入握手時將 <code>TDATA + 1</code> 和原本的 <code>TLAST</code> 寫入暫存器。輸入端和輸出端各自在時脈上升緣檢查 <code>TVALID</code> 與 <code>TREADY</code>。兩個訊號都為 1 才傳輸一筆。下游能連續接收時，電路可以同一拍送出舊值、存入新值。</p>
+      <p>當暫存器有待送資料而下游拉低 <code>TREADY</code>，這筆資料的 <code>TVALID</code>、<code>TDATA</code>、<code>TLAST</code> 都維持穩定，輸入端的 <code>TREADY</code> 也拉低。暫存器空著時，即使下游暫停，仍可先收一筆。</p>
+      <p><a href="tb/tb_axis_increment.sv">tb_axis_increment.sv</a> 送出 12 筆資料，每 4 筆組成一個封包。下游重複暫停 3 拍、開放 4 拍。測試平台逐筆檢查資料、順序及封包結尾，也確認背壓時輸出穩定、曾在同一拍收送、總數正確且無多餘輸出。若流程卡住，逾時會讓模擬失敗。</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th scope="col">封包</th><th scope="col">輸入</th><th scope="col">輸出</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">1</th><td>0、10、20、30</td><td>1、11、21、31</td></tr>
+            <tr><th scope="row">2</th><td>40、50、60、70</td><td>41、51、61、71</td></tr>
+            <tr><th scope="row">3</th><td>80、90、100、<code>0xFFFFFFFF</code></td><td>81、91、101、0</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>每個封包的第四筆都帶有 <code>TLAST=1</code>。最後一筆加一後只保留低 32 位元，所以 <code>0xFFFFFFFF + 1</code> 回捲成 0。</p>
+      <p>此設計使用單一時脈和同步低有效重設 <code>rst_n</code>。此輪測試驗證 RTL 的資料與握手行為，硬體時序與效能需另行量測。</p>
+    </section>
+    <section>
+      <h2>從 PowerShell 執行</h2>
+      <p>將 Icarus Verilog 的 <code>iverilog</code> 和 <code>vvp</code> 放在 PATH，然後在儲存庫根目錄執行。</p>
+      <pre><code>&amp; .\lesson03\run.ps1</code></pre>
+      <p><a href="run.ps1">run.ps1</a> 會編譯 RTL 和測試平台，再執行模擬。輸出集中於 <code>lesson03/build/</code>，可開啟 <a href="build/simulation.log">simulation.log</a> 看逐筆結果，或用 GTKWave 查看 <a href="build/axis_increment.vcd">axis_increment.vcd</a>。</p>
+      <pre><code>gtkwave .\lesson03\build\axis_increment.vcd .\lesson03\axis_increment.gtkw</code></pre>
+      <p><a href="axis_increment.gtkw">GTKWave 配置</a>分成時脈與重設、串流輸入、串流輸出、測試計數器四組。<a href="axis_increment.groups.json">分組設定</a>可搭配專案的 <code>rtl-sim-gtkwave</code> 技能重新產生配置。</p>
+      <p>2026 年 12 月 6 日以 Icarus Verilog 實測通過。日誌的 <code>beat</code> 從 0 開始，<code>data</code> 以十六進位顯示。</p>
+      <pre><code>beat=0 data=00000001 last=0
+beat=3 data=0000001f last=1
+beat=7 data=00000047 last=1
+beat=11 data=00000000 last=1
+PASS: 12 beats, 3 packets, backpressure, simultaneous transfer, overflow</code></pre>
+    </section>
+    <section>
+      <h2>從實測波形讀出第一筆傳輸</h2>
+      <p>在 GTKWave 對照時脈與串流輸出兩組。下表是各上升緣取樣的輸出訊號。</p>
+      <div class="scroll">
+        <table>
+          <thead><tr><th scope="col">時間</th><th scope="col">TVALID</th><th scope="col">TREADY</th><th scope="col">TDATA</th><th scope="col">動作</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">55 ns</th><td>1</td><td>0</td><td>1</td><td>等待</td></tr>
+            <tr><th scope="row">65 ns</th><td>1</td><td>0</td><td>1</td><td>等待</td></tr>
+            <tr><th scope="row">75 ns</th><td>1</td><td>1</td><td>1</td><td>輸出 1，同時輸入 10</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>75 ns 上升緣取走舊值 1；同一時間點暫存器更新後，波形上的 <code>m_axis_tdata</code> 顯示下一筆 11。11 在下一個上升緣 85 ns 才送出。整次模擬共觀察到 8 個輸出等待上升緣和 11 個同時收送的上升緣。</p>
+    </section>
+    <section>
+      <h2>練習</h2>
+      <p>修改測試平台的 <code>m_axis_tready</code> 模式後重跑。比較第一筆的送出時間和等待拍數，再核對 12 筆輸出資料和 3 個封包結尾。</p>
+      <p>若使用 Vivado，可將 RTL 加入 Design Sources，將測試平台加入 Simulation Sources，指定 <code>tb_axis_increment</code> 為 simulation top，執行 Behavioral Simulation。</p>
+    </section>
+  </main>
+</body>
+</html>

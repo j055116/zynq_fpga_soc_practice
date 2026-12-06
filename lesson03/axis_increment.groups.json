@@ -1,0 +1,35 @@
+[
+  {
+    "name": "Clock and Reset",
+    "signals": ["tb_axis_increment.clk", "tb_axis_increment.rst_n"]
+  },
+  {
+    "name": "AXI4-Stream Input",
+    "signals": [
+      "tb_axis_increment.s_axis_tvalid",
+      "tb_axis_increment.s_axis_tready",
+      "tb_axis_increment.s_axis_tdata",
+      "tb_axis_increment.s_axis_tlast"
+    ]
+  },
+  {
+    "name": "AXI4-Stream Output",
+    "signals": [
+      "tb_axis_increment.m_axis_tvalid",
+      "tb_axis_increment.m_axis_tready",
+      "tb_axis_increment.m_axis_tdata",
+      "tb_axis_increment.m_axis_tlast"
+    ]
+  },
+  {
+    "name": "Testbench Counters",
+    "radix": "unsigned",
+    "signals": [
+      "tb_axis_increment.sent",
+      "tb_axis_increment.received",
+      "tb_axis_increment.packets",
+      "tb_axis_increment.stalls",
+      "tb_axis_increment.simultaneous"
+    ]
+  }
+]

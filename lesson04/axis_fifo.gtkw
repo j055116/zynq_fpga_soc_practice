@@ -1,0 +1,70 @@
+[dumpfile] "build/axis_fifo.vcd"
+[timestart] 0
+@800200
+-Clock and Reset
+@28
+tb_axis_fifo.clk
+@28
+tb_axis_fifo.rst_n
+@1000200
+-Clock and Reset
+@800200
+-Input AXI4-Stream
+@28
+tb_axis_fifo.s_axis_tvalid
+@28
+tb_axis_fifo.s_axis_tready
+@22
+tb_axis_fifo.s_axis_tdata[31:0]
+@28
+tb_axis_fifo.s_axis_tlast
+@1000200
+-Input AXI4-Stream
+@800200
+-Output AXI4-Stream
+@28
+tb_axis_fifo.m_axis_tvalid
+@28
+tb_axis_fifo.m_axis_tready
+@22
+tb_axis_fifo.m_axis_tdata[31:0]
+@28
+tb_axis_fifo.m_axis_tlast
+@1000200
+-Output AXI4-Stream
+@800200
+-FIFO Transfers
+@28
+tb_axis_fifo.dut.push
+@28
+tb_axis_fifo.dut.pop
+@1000200
+-FIFO Transfers
+@800200
+-FIFO State
+@24
+tb_axis_fifo.dut.count[2:0]
+@24
+tb_axis_fifo.dut.rd_ptr[1:0]
+@24
+tb_axis_fifo.dut.wr_ptr[1:0]
+@1000200
+-FIFO State
+@800200
+-Testbench Counters
+@24
+tb_axis_fifo.sent
+@24
+tb_axis_fifo.received
+@24
+tb_axis_fifo.packets
+@24
+tb_axis_fifo.cycles
+@24
+tb_axis_fifo.full_stalls
+@24
+tb_axis_fifo.full_replace
+@24
+tb_axis_fifo.simultaneous
+@1000200
+-Testbench Counters

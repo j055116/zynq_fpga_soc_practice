@@ -1,0 +1,8 @@
+[
+  {"name":"Clock and Reset","signals":["tb_axis_fifo.clk","tb_axis_fifo.rst_n"]},
+  {"name":"Input AXI4-Stream","signals":["tb_axis_fifo.s_axis_tvalid","tb_axis_fifo.s_axis_tready","tb_axis_fifo.s_axis_tdata","tb_axis_fifo.s_axis_tlast"]},
+  {"name":"Output AXI4-Stream","signals":["tb_axis_fifo.m_axis_tvalid","tb_axis_fifo.m_axis_tready","tb_axis_fifo.m_axis_tdata","tb_axis_fifo.m_axis_tlast"]},
+  {"name":"FIFO Transfers","signals":["tb_axis_fifo.dut.push","tb_axis_fifo.dut.pop"]},
+  {"name":"FIFO State","radix":"unsigned","signals":["tb_axis_fifo.dut.count","tb_axis_fifo.dut.rd_ptr","tb_axis_fifo.dut.wr_ptr"]},
+  {"name":"Testbench Counters","radix":"unsigned","signals":["tb_axis_fifo.sent","tb_axis_fifo.received","tb_axis_fifo.packets","tb_axis_fifo.cycles","tb_axis_fifo.full_stalls","tb_axis_fifo.full_replace","tb_axis_fifo.simultaneous"]}
+]

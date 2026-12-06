@@ -1,0 +1,48 @@
+[dumpfile] "build/axis_increment.vcd"
+[timestart] 0
+@800200
+-Clock and Reset
+@28
+tb_axis_increment.clk
+@28
+tb_axis_increment.rst_n
+@1000200
+-Clock and Reset
+@800200
+-AXI4-Stream Input
+@28
+tb_axis_increment.s_axis_tvalid
+@28
+tb_axis_increment.s_axis_tready
+@22
+tb_axis_increment.s_axis_tdata[31:0]
+@28
+tb_axis_increment.s_axis_tlast
+@1000200
+-AXI4-Stream Input
+@800200
+-AXI4-Stream Output
+@28
+tb_axis_increment.m_axis_tvalid
+@28
+tb_axis_increment.m_axis_tready
+@22
+tb_axis_increment.m_axis_tdata[31:0]
+@28
+tb_axis_increment.m_axis_tlast
+@1000200
+-AXI4-Stream Output
+@800200
+-Testbench Counters
+@24
+tb_axis_increment.sent
+@24
+tb_axis_increment.received
+@24
+tb_axis_increment.packets
+@24
+tb_axis_increment.stalls
+@24
+tb_axis_increment.simultaneous
+@1000200
+-Testbench Counters

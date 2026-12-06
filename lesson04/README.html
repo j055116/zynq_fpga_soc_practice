@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 04 — AXI4-Stream FIFO 模擬</title>
+<style>
+body{font:17px/1.65 system-ui,sans-serif;color:#162434;background:#f1f5f8;margin:0}
+main{max-width:860px;margin:auto;padding:2rem 1rem 4rem}h1,h2{line-height:1.25}
+header,section{background:white;border-radius:14px;padding:1.25rem 1.5rem;margin-bottom:1rem}
+header{background:#10253d;color:white}pre{overflow:auto;background:#10253d;color:#eef8ff;padding:1rem;border-radius:8px}
+a{color:#075a8c}header a{color:#8ee5ff}video{width:100%;background:#10253d}
+.table{overflow-x:auto}table{width:100%;border-collapse:collapse;text-align:left}
+th,td{padding:.4rem .6rem;border-bottom:1px solid #ccd9e3}th{background:#eaf3fa}
+</style>
+</head>
+<body><main>
+<header>
+<a href="../README.md">回課程索引</a>
+<h1>Lesson 04 — AXI4-Stream FIFO 模擬</h1>
+<p>看懂下游暫停時資料怎麼排隊，以及 FIFO 填滿後如何在同一拍讀出舊資料、寫入新資料。</p>
+</header>
+<section>
+<h2>國語教學影片</h2>
+<video controls preload="metadata" src="lesson04_axis_fifo_zh-TW.mp4"></video>
+<p><a href="lesson04_axis_fifo_zh-TW.mp4">開啟 MP4</a> · 國語合成旁白，使用本次模擬的波形數值。</p>
+</section>
+<section>
+<h2>測試平台在跑什麼？</h2>
+<p><a href="tb_axis_fifo.v">tb_axis_fifo.v</a> 將 0 到 11 依序送進 <a href="axis_fifo.v">axis_fifo.v</a>。每四筆組成一個封包，因此在 3、7、11 的那一拍送出 TLAST。下游先暫停接收讓四格填滿，之後定期拉低 TREADY，最後讓資料全部送完。</p>
+<p>這是依課程紀錄重建的 32 位元、4 格、單時脈 FIFO。讀寫指標循環，TDATA 與 TLAST 一起儲存。同步低有效重設在上升緣清除佔用量與指標。第一次寫入後，隊首即出現在有效輸出。<code>DEPTH</code> 至少為 1，此實作省略 TKEEP、TUSER 與跨時脈處理。</p>
+<p>每組 AXI4-Stream 介面都在上升緣取樣。TVALID 和 TREADY 都為 1 時才交接。輸入交接是 <code>push</code>，輸出交接是 <code>pop</code>。FIFO 滿載時，若同一拍有 <code>pop</code>，仍可接受 <code>push</code>，此時佔用量不變。輸出 TVALID 為 0 時，略過 TDATA 與 TLAST。</p>
+</section>
+<section>
+<h2>執行模擬</h2>
+<p>將 Icarus Verilog 的 <code>iverilog</code> 與 <code>vvp</code> 加入 PATH，在儲存庫根目錄開啟 PowerShell：</p>
+<pre><code>.\lesson04\run.ps1</code></pre>
+<p>腳本先編譯 <code>tb_axis_fifo</code>，成功後才執行。執行結果會輸出到主控台，並在 <code>lesson04/build</code> 產生 <a href="build/simulation.log">simulation.log</a> 與 <a href="build/axis_fifo.vcd">axis_fifo.vcd</a>。</p>
+<pre><code>ALL TESTS PASSED: 12 beats, 3 packets, cycles=26
+full_stalls=5 full_replace=8 simultaneous=8</code></pre>
+<p>測試平台逐筆檢查資料順序和 TLAST，將 RTL 的佔用量與已送出筆數減去已接收筆數比對，並檢查下游阻塞期間輸出的 TVALID、TDATA、TLAST 穩定。最後確認收到 3 個封包、FIFO 清空、阻塞與同拍讀寫皆有發生，並用逾時防止測試卡住。26 拍包含接收完畢後的 3 拍空隊列觀察。</p>
+<h3>Vivado XSim</h3>
+<p>若已設定 Vivado 環境，可從 <code>lesson04</code> 另行執行以下命令。</p>
+<pre><code>xvlog --sv axis_fifo.v tb_axis_fifo.v
+xelab tb_axis_fifo -s fifo_sim
+xsim fifo_sim -runall</code></pre>
+</section>
+<section>
+<h2>從實際波形看滿載與排空</h2>
+<pre><code>gtkwave lesson04/build/axis_fifo.vcd lesson04/axis_fifo.gtkw</code></pre>
+<div class="table"><table>
+<thead><tr><th>上升緣</th><th>寫入</th><th>讀出</th><th>邊緣前 → 更新後 count</th></tr></thead>
+<tbody>
+<tr><td>35 ns</td><td>0</td><td>—</td><td>0 → 1</td></tr>
+<tr><td>65 ns</td><td>3（TLAST）</td><td>—</td><td>3 → 4</td></tr>
+<tr><td>75、85、95 ns</td><td>—</td><td>—</td><td>4 → 4</td></tr>
+<tr><td>105 ns</td><td>4</td><td>0</td><td>4 → 4</td></tr>
+<tr><td>135、195 ns</td><td>7、11</td><td>3、7（TLAST）</td><td>4 → 4</td></tr>
+<tr><td>255 ns</td><td>—</td><td>11（TLAST）</td><td>1 → 0</td></tr>
+</tbody></table></div>
+<p>105 ns 上升緣交接的是更新前的隊首 0。更新後讀指標移到下一格，輸出顯示 1。把游標移到 105 ns 前後，比對 <code>push</code>、<code>pop</code>、<code>count</code> 和讀寫指標。</p>
+<h3>練習</h3>
+<p>修改下游 TREADY 的阻塞規律再執行一次，從紀錄比較滿載阻塞和同拍讀寫的次數。若把 DEPTH 改為 3 或 8，也要同步調整 testbench 的滿載判斷及刺激時序。</p>
+</section>
+</main></body>
+</html>
