@@ -158,8 +158,7 @@ module tb_soc_accel;
         repeat(4) @(negedge clk); rstn=1;
         read_check(8'h04,0);
         read_check(8'h0c,0);
-        // run_frame(8,0,10,108,1,0);
-        run_frame(8,0,20,188,1,0);
+        run_frame(8,0,10,108,1,0);
         run_frame(4,10,1,50,0,2); // restart and input gaps
         run_frame(1,32'hffffffff,1,0,1,0); // modulo overflow + one-beat TLAST
         // A partial frame is aborted by synchronous reset.
