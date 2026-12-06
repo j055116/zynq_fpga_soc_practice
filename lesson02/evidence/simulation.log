@@ -1,0 +1,32 @@
+VCD info: dumpfile wave.vcd opened for output.
+READ addr=04 value=00000000 PASS
+READ addr=0c value=00000000 PASS
+WRITE addr=08 value=0000000a strobe=f OK
+WRITE addr=00 value=00000001 strobe=1 OK
+READ addr=04 value=00000001 PASS
+READ addr=04 value=00000002 PASS
+READ addr=0c value=0000006c PASS
+FRAME PASS n=8 sum=0000006c input_stalls=8 output_stalls=12
+WRITE addr=08 value=00000001 strobe=f OK
+WRITE addr=00 value=00000001 strobe=1 OK
+READ addr=04 value=00000001 PASS
+READ addr=04 value=00000002 PASS
+READ addr=0c value=00000032 PASS
+FRAME PASS n=4 sum=00000032 input_stalls=0 output_stalls=0
+WRITE addr=08 value=00000001 strobe=f OK
+WRITE addr=00 value=00000001 strobe=1 OK
+READ addr=04 value=00000001 PASS
+READ addr=04 value=00000002 PASS
+READ addr=0c value=00000000 PASS
+FRAME PASS n=1 sum=00000000 input_stalls=0 output_stalls=6
+WRITE addr=08 value=00000001 strobe=f OK
+WRITE addr=00 value=00000001 strobe=1 OK
+READ addr=0c value=00000000 PASS
+WRITE addr=08 value=00000003 strobe=f OK
+WRITE addr=00 value=00000001 strobe=1 OK
+READ addr=04 value=00000001 PASS
+READ addr=04 value=00000002 PASS
+READ addr=0c value=00000007 PASS
+FRAME PASS n=2 sum=00000007 input_stalls=0 output_stalls=0
+ALL TESTS PASSED
+tb/tb_soc_accel.v:174: $finish called at 1740000 (1ps)

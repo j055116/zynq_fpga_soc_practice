@@ -1,0 +1,13 @@
+VCD info: dumpfile wave.vcd opened for output.
+READ addr=00 value=00000000 PASS
+READ addr=04 value=00000001 PASS
+WRITE addr=00 value=12345678 strobe=f OK
+READ addr=00 value=12345678 PASS
+WRITE addr=00 value=0000ab00 strobe=2 OK
+READ addr=00 value=1234ab78 PASS
+WRITE addr=08 value=deadbeef strobe=f OK
+READ addr=08 value=deadbeef PASS
+WRITE addr=04 value=ffffffff strobe=f OK
+READ addr=04 value=00000001 PASS
+ALL TESTS PASSED
+zynq_lesson02/previous/tb_axi_lite_regs.v:76: $finish called at 440000 (1ps)

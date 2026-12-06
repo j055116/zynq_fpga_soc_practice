@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 02 課：AXI4-Lite 控制 AXI4-Stream 加速器</title>
+<style>
+:root { color-scheme: light; --paper: #f3f6fa; --ink: #192842; --muted: #53647b; --line: #cfdae7; --link: #17578d; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.75 system-ui, 'Microsoft JhengHei', sans-serif; }
+.layout { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: clamp(1rem, 4vw, 3rem); max-width: 88rem; margin: auto; padding: clamp(1rem, 4vw, 3.5rem); }
+nav { position: sticky; top: 1.5rem; align-self: start; max-height: calc(100vh - 3rem); overflow: auto; }
+nav ul { padding: 0; list-style: none; margin: .35rem 0; }
+nav a { display: block; padding: .3rem .55rem; text-decoration: none; border-radius: .3rem; }
+nav a:hover, nav a:focus-visible { background: #dceaf7; text-decoration: underline; }
+main { padding: clamp(1rem, 4vw, 3rem); background: white; border: 1px solid var(--line); border-radius: .8rem; min-width: 0; overflow-wrap: break-word; }
+h1, h2, h3, h4 { line-height: 1.3; scroll-margin-top: 1.2rem; }
+h1 { margin: 0 0 1rem; font-size: clamp(1.75rem, 3.5vw, 2.6rem); }
+h2 { margin-top: 2.7rem; padding-bottom: .45rem; border-bottom: 1px solid var(--line); }
+h3 { margin-top: 2rem; }
+a { color: var(--link); text-underline-offset: .16em; }
+.table-scroll, pre { overflow: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; min-width: 32rem; font-size: .95rem; }
+th, td { text-align: left; padding: .55rem .75rem; vertical-align: top; border: 1px solid var(--line); }
+th { background: #e7eff7; } tbody tr:nth-child(even) { background: #f7f9fc; }
+pre { padding: 1rem; color: #eaf3fc; background: #16283e; border-radius: .4rem; }
+code { font-family: Consolas, 'Microsoft JhengHei', monospace; }
+:not(pre) > code { background: #edf2f7; border-radius: .2rem; padding: .1em .25em; }
+@media (max-width: 58rem) { .layout { grid-template-columns: minmax(0, 1fr); } nav { position: static; max-height: none; } }
+@media print { nav { display: none; } .layout { display: block; padding: 0; } main { border: 0; } pre { background: #eee; color: #000; white-space: pre-wrap; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav aria-label="&#30446;&#37636;"><strong>&#30446;&#37636;</strong><div class="toc">
+<ul>
+<li><a href="#_1">延續依據與目標</a></li>
+<li><a href="#rtl-testbench">RTL 與 testbench 導覽</a></li>
+<li><a href="#_6">工具與安裝</a></li>
+<li><a href="#100120">100–120 分鐘實作流程</a></li>
+<li><a href="#_7">延伸挑戰（選一項）</a></li>
+<li><a href="#_8">驗證範圍與限制</a></li>
+<li><a href="#_9">後續週末課程路線</a></li>
+<li><a href="#_10">下次銜接紀錄</a></li>
+</ul>
+</div>
+
+<a href="README.md">README.md</a>
+</nav>
+<main><h1 id="02-axi4-lite-axi4-stream">第 02 課：AXI4-Lite 控制 AXI4-Stream 加速器</h1>
+<p>課程日期：2026-11-02。時間：100–120 分鐘。無需 FPGA 開發板。</p>
+<h2 id="_1">延續依據與目標</h2>
+<p>前次教材 <code>zynq_lesson01_axi_lite.zip</code> 建立了 0x00 CONTROL、0x04 mock STATUS、0x08 DATA，及 AXI4-Lite directed testbench。本課保留其 AW/W 獨立緩衝與 WSTRB 寫入設計，把 DATA 用作偏移值，將 mock STATUS 換成真正的運算狀態。</p>
+<p>這是依教材進度安排，沒有把「已提供教材」當成「學員已完成」。如果前次尚未執行，先做下面的回歸再繼續。</p>
+<p>本課結束後，你應能：</p>
+<ol>
+<li>用 AXI4-Lite 寫入 bias 與 start，讀回 busy/done 與 sum。</li>
+<li>解釋串流每筆資料何時真正被接收，及背壓如何往上游傳遞。</li>
+<li>用模擬器的 VCD 與自動檢查證明資料、順序、TLAST 都正確。</li>
+<li>展示「控制路徑 + 資料路徑」的最小加速器原型。</li>
+</ol>
+<h2 id="rtl-testbench">RTL 與 testbench 導覽</h2>
+<p>Lesson 2 把 AXI4-Lite 暫存器介面接到一個 AXI4-Stream 運算核心。控制端設定一次偏移值，資料端逐筆加上偏移值並送出，同時累加下游已接收的輸出。</p>
+<h3 id="_2">檔案與模組</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>模組</th>
+<th>檔案</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>axi_lite_regs_accel</code></td>
+<td><a href="rtl/axi_lite_regs_accel.v">rtl/axi_lite_regs_accel.v</a></td>
+<td>控制介面。接收 MMIO 讀寫，提供 START、BIAS，讀回 STATUS、SUM。</td>
+</tr>
+<tr>
+<td><code>axis_add</code></td>
+<td><a href="rtl/axis_add.v">rtl/axis_add.v</a></td>
+<td>串流運算。對每筆資料加上偏移值，處理背壓並回報累計值與完成狀態。</td>
+</tr>
+<tr>
+<td><code>tb_soc_accel</code></td>
+<td><a href="tb/tb_soc_accel.v">tb/tb_soc_accel.v</a></td>
+<td>整合模擬頂層。實例化 <code>regs</code> 和 <code>accel</code>，驅動控制與串流兩側，並檢查輸出。</td>
+</tr>
+<tr>
+<td><code>axi_lite_regs</code></td>
+<td><a href="previous/axi_lite_regs.v">previous/axi_lite_regs.v</a></td>
+<td>Lesson 1 回歸用 RTL，提供 CONTROL、固定 STATUS 和 DATA。</td>
+</tr>
+<tr>
+<td><code>tb_axi_lite_regs</code></td>
+<td><a href="previous/tb_axi_lite_regs.v">previous/tb_axi_lite_regs.v</a></td>
+<td>Lesson 1 回歸頂層，檢查讀寫、byte mask 和唯讀 STATUS。</td>
+</tr>
+</tbody>
+</table></div>
+<p>範圍為 2026-12-05 工作目錄中的上述 Verilog 檔案。整合頂層是模擬用 testbench。兩個本課 RTL 模組皆為固定寬度，無參數、外部 IP 或 include。整合模擬共用一組 10 ns 週期時脈，兩個核心皆在時脈上升緣取樣低有效同步重置。</p>
+<h3 id="_3">控制與資料怎麼走</h3>
+<figure class="architecture-diagram" style="margin:1rem 0;overflow:auto">
+<svg aria-roledescription="flowchart-v2" role="graphics-document document" viewBox="-7.5 -8 711.6875 409" style="max-width: 711.6875px;" xmlns="http://www.w3.org/2000/svg" width="100%" id="lesson02-flow"><style>#lesson02-flow{font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:16px;fill:#000000;}#lesson02-flow .error-icon{fill:#552222;}#lesson02-flow .error-text{fill:#552222;stroke:#552222;}#lesson02-flow .edge-thickness-normal{stroke-width:2px;}#lesson02-flow .edge-thickness-thick{stroke-width:3.5px;}#lesson02-flow .edge-pattern-solid{stroke-dasharray:0;}#lesson02-flow .edge-pattern-dashed{stroke-dasharray:3;}#lesson02-flow .edge-pattern-dotted{stroke-dasharray:2;}#lesson02-flow .marker{fill:#666;stroke:#666;}#lesson02-flow .marker.cross{stroke:#666;}#lesson02-flow svg{font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:16px;}#lesson02-flow .label{font-family:"trebuchet ms",verdana,arial,sans-serif;color:#000000;}#lesson02-flow .cluster-label text{fill:#333;}#lesson02-flow .cluster-label span,#lesson02-flow p{color:#333;}#lesson02-flow .label text,#lesson02-flow span,#lesson02-flow p{fill:#000000;color:#000000;}#lesson02-flow .node rect,#lesson02-flow .node circle,#lesson02-flow .node ellipse,#lesson02-flow .node polygon,#lesson02-flow .node path{fill:#eee;stroke:#999;stroke-width:1px;}#lesson02-flow .flowchart-label text{text-anchor:middle;}#lesson02-flow .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#lesson02-flow .node .label{text-align:center;}#lesson02-flow .node.clickable{cursor:pointer;}#lesson02-flow .arrowheadPath{fill:#333333;}#lesson02-flow .edgePath .path{stroke:#666;stroke-width:2.0px;}#lesson02-flow .flowchart-link{stroke:#666;fill:none;}#lesson02-flow .edgeLabel{background-color:white;text-align:center;}#lesson02-flow .edgeLabel rect{opacity:0.5;background-color:white;fill:white;}#lesson02-flow .labelBkg{background-color:rgba(255, 255, 255, 0.5);}#lesson02-flow .cluster rect{fill:hsl(0, 0%, 98.9215686275%);stroke:#707070;stroke-width:1px;}#lesson02-flow .cluster text{fill:#333;}#lesson02-flow .cluster span,#lesson02-flow p{color:#333;}#lesson02-flow div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:"trebuchet ms",verdana,arial,sans-serif;font-size:12px;background:hsl(-160, 0%, 93.3333333333%);border:1px solid #707070;border-radius:2px;pointer-events:none;z-index:100;}#lesson02-flow .flowchartTitleText{text-anchor:middle;font-size:18px;fill:#000000;}#lesson02-flow :root{--mermaid-font-family:"trebuchet ms",verdana,arial,sans-serif;}</style><g><marker orient="auto" markerHeight="12" markerWidth="12" markerUnits="userSpaceOnUse" refY="5" refX="6" viewBox="0 0 10 10" class="marker flowchart" id="lesson02-flow_flowchart-pointEnd"><path style="stroke-width: 1; stroke-dasharray: 1, 0;" class="arrowMarkerPath" d="M 0 0 L 10 5 L 0 10 z"></path></marker><marker orient="auto" markerHeight="12" markerWidth="12" markerUnits="userSpaceOnUse" refY="5" refX="4.5" viewBox="0 0 10 10" class="marker flowchart" id="lesson02-flow_flowchart-pointStart"><path style="stroke-width: 1; stroke-dasharray: 1, 0;" class="arrowMarkerPath" d="M 0 5 L 10 10 L 10 0 z"></path></marker><marker orient="auto" markerHeight="11" markerWidth="11" markerUnits="userSpaceOnUse" refY="5" refX="11" viewBox="0 0 10 10" class="marker flowchart" id="lesson02-flow_flowchart-circleEnd"><circle style="stroke-width: 1; stroke-dasharray: 1, 0;" class="arrowMarkerPath" r="5" cy="5" cx="5"></circle></marker><marker orient="auto" markerHeight="11" markerWidth="11" markerUnits="userSpaceOnUse" refY="5" refX="-1" viewBox="0 0 10 10" class="marker flowchart" id="lesson02-flow_flowchart-circleStart"><circle style="stroke-width: 1; stroke-dasharray: 1, 0;" class="arrowMarkerPath" r="5" cy="5" cx="5"></circle></marker><marker orient="auto" markerHeight="11" markerWidth="11" markerUnits="userSpaceOnUse" refY="5.2" refX="12" viewBox="0 0 11 11" class="marker cross flowchart" id="lesson02-flow_flowchart-crossEnd"><path style="stroke-width: 2; stroke-dasharray: 1, 0;" class="arrowMarkerPath" d="M 1,1 l 9,9 M 10,1 l -9,9"></path></marker><marker orient="auto" markerHeight="11" markerWidth="11" markerUnits="userSpaceOnUse" refY="5.2" refX="-1" viewBox="0 0 11 11" class="marker cross flowchart" id="lesson02-flow_flowchart-crossStart"><path style="stroke-width: 2; stroke-dasharray: 1, 0;" class="arrowMarkerPath" d="M 1,1 l 9,9 M 10,1 l -9,9"></path></marker><g class="root"><g class="clusters"></g><g class="edgePaths"></g><g class="edgeLabels"></g><g class="nodes"><g transform="translate(-7.5, -8)" class="root"><g class="clusters"><g id="TB" class="cluster default flowchart-label"><rect height="393" width="695.6875" y="8" x="8" ry="0" rx="0" style=""></rect><g transform="translate(355.84375, 8)" class="cluster-label"><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">tb_soc_accel</tspan></text></g></g></g><g class="edgePaths"><path marker-end="url(#lesson02-flow_flowchart-pointEnd)" marker-start="url(#lesson02-flow_flowchart-pointStart)" style="fill:none;" class="edge-thickness-normal edge-pattern-solid flowchart-link LS-MMIO LE-REGS" id="L-MMIO-REGS-0" d="M354.697,72.3L354.697,77.167C354.697,82.033,354.697,91.767,354.697,101.5C354.697,111.233,354.697,120.967,354.697,125.833L354.697,130.7"></path><path marker-end="url(#lesson02-flow_flowchart-pointEnd)" style="fill:none;" class="edge-thickness-normal edge-pattern-solid flowchart-link LS-REGS LE-ACCEL" id="L-REGS-ACCEL-0" d="M278.531,170L252.768,175.75C227.006,181.5,175.482,193,176.449,204.716C177.416,216.432,230.874,228.363,257.604,234.329L284.333,240.295"></path><path marker-end="url(#lesson02-flow_flowchart-pointEnd)" style="fill:none;stroke-width:2px;stroke-dasharray:3;" class="edge-thickness-normal edge-pattern-dotted flowchart-link LS-ACCEL LE-REGS" id="L-ACCEL-REGS-0" d="M419.889,241.292L447.067,235.16C474.245,229.028,528.601,216.764,531.155,205.076C533.71,193.389,484.462,182.278,459.839,176.722L435.215,171.166"></path><path marker-end="url(#lesson02-flow_flowchart-pointEnd)" style="fill:none;" class="edge-thickness-normal edge-pattern-solid flowchart-link LS-SOURCE LE-ACCEL" id="L-SOURCE-ACCEL-0" d="M169.78,342L179.98,336.25C190.18,330.5,210.58,319,233.778,307.839C256.976,296.679,282.971,285.858,295.968,280.447L308.966,275.037"></path><path marker-end="url(#lesson02-flow_flowchart-pointEnd)" style="fill:none;stroke-width:2px;stroke-dasharray:3;" class="edge-thickness-normal edge-pattern-dotted flowchart-link LS-ACCEL LE-SOURCE" id="L-ACCEL-SOURCE-0" d="M289.506,267.974L253.638,274.561C217.771,281.149,146.036,294.325,116.768,306.115C87.5,317.906,100.699,328.312,107.299,333.516L113.898,338.719"></path><path marker-end="url(#lesson02-flow_flowchart-pointEnd)" style="fill:none;" class="edge-thickness-normal edge-pattern-solid flowchart-link LS-ACCEL LE-SINK" id="L-ACCEL-SINK-0" d="M395.536,273L409.349,278.75C423.162,284.5,450.788,296,471.987,307.023C493.185,318.047,507.956,328.594,515.342,333.867L522.728,339.141"></path><path marker-end="url(#lesson02-flow_flowchart-pointEnd)" style="fill:none;stroke-width:2px;stroke-dasharray:3;" class="edge-thickness-normal edge-pattern-dotted flowchart-link LS-SINK LE-ACCEL" id="L-SINK-ACCEL-0" d="M574.041,346.671L586.485,340.142C598.928,333.614,623.816,320.557,598.994,307.501C574.172,294.445,499.64,281.389,462.375,274.862L425.109,268.334"></path></g><g class="edgeLabels"><g transform="translate(354.697265625, 101.5)" class="edgeLabel"><g transform="translate(-97.3515625, -9.5)" class="label"><rect height="19" width="194.703125" ry="0" rx="0"></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">AXI4-Lite · AW/W/B、AR/R</tspan></text></g></g><g transform="translate(123.95703125, 204.5)" class="edgeLabel"><g transform="translate(-77.9609375, -9.5)" class="label"><rect height="19" width="155.921875" ry="0" rx="0"></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">控制 · start、bias_cfg</tspan></text></g></g><g transform="translate(582.95703125, 204.5)" class="edgeLabel"><g transform="translate(-87.5078125, -9.5)" class="label"><rect height="19" width="175.015625" ry="0" rx="0"></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">狀態 · done、busy、sum</tspan></text></g></g><g transform="translate(230.98046875, 307.5)" class="edgeLabel"><g transform="translate(-108.61328125, -9.5)" class="label"><rect height="19" width="217.2265625" ry="0" rx="0"></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">輸入 · s_data、s_valid、s_last</tspan></text></g></g><g transform="translate(74.30078125, 307.5)" class="edgeLabel"><g transform="translate(-28.06640625, -9.5)" class="label"><rect height="19" width="56.1328125" ry="0" rx="0"></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">s_ready</tspan></text></g></g><g transform="translate(478.4140625, 307.5)" class="edgeLabel"><g transform="translate(-118.8203125, -9.5)" class="label"><rect height="19" width="237.640625" ry="0" rx="0"></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">輸出 · m_data、m_valid、m_last</tspan></text></g></g><g transform="translate(648.703125, 307.5)" class="edgeLabel"><g transform="translate(-31.46875, -9.5)" class="label"><rect height="19" width="62.9375" ry="0" rx="0"></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">m_ready</tspan></text></g></g></g><g class="nodes"><g transform="translate(354.697265625, 153)" data-id="REGS" data-node="true" id="flowchart-REGS-1" class="node default default flowchart-label"><rect height="34" width="197.90625" y="-17" x="-98.953125" ry="0" rx="0" style="" class="basic label-container"></rect><g transform="translate(0, -9.5)" style="" class="label"><rect></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">regs · axi_lite_regs_accel</tspan></text></g></g><g transform="translate(354.697265625, 50)" data-id="MMIO" data-node="true" id="flowchart-MMIO-0" class="node default default flowchart-label"><rect height="34" width="95.0546875" y="-17" x="-47.52734375" ry="0" rx="0" style="" class="basic label-container"></rect><g transform="translate(0, -9.5)" style="" class="label"><rect></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">MMIO tasks</tspan></text></g></g><g transform="translate(354.697265625, 256)" data-id="ACCEL" data-node="true" id="flowchart-ACCEL-3" class="node default default flowchart-label"><rect height="34" width="130.3828125" y="-17" x="-65.19140625" ry="0" rx="0" style="" class="basic label-container"></rect><g transform="translate(0, -9.5)" style="" class="label"><rect></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">accel · axis_add</tspan></text></g></g><g transform="translate(139.623046875, 359)" data-id="SOURCE" data-node="true" id="flowchart-SOURCE-6" class="node default default flowchart-label"><rect height="34" width="99.0703125" y="-17" x="-49.53515625" ry="0" rx="0" style="" class="basic label-container"></rect><g transform="translate(0, -9.5)" style="" class="label"><rect></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">send_frame</tspan></text></g></g><g transform="translate(550.541015625, 359)" data-id="SINK" data-node="true" id="flowchart-SINK-11" class="node default default flowchart-label"><rect height="34" width="47" y="-17" x="-23.5" ry="0" rx="0" style="" class="basic label-container"></rect><g transform="translate(0, -9.5)" style="" class="label"><rect></rect><text style=""><tspan class="row" x="0" dy="1em" xml:space="preserve">下游</tspan></text></g></g></g></g></g></g></g></svg>
+</figure>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>介面</th>
+<th>訊號與方向</th>
+<th>閱讀重點</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AXI4-Lite 寫入</td>
+<td>AWADDR 8 位元、WDATA 32 位元、WSTRB 4 位元由主端送入。BRESP 2 位元由 <code>regs</code> 回傳。</td>
+<td>AW 和 W 各自握手。兩者皆緩衝後才提交寫入。</td>
+</tr>
+<tr>
+<td>AXI4-Lite 讀取</td>
+<td>ARADDR 8 位元由主端送入。RDATA 32 位元、RRESP 2 位元由 <code>regs</code> 回傳。</td>
+<td>AR 握手時鎖存讀值。R 回應在下游接收前保持穩定。</td>
+</tr>
+<tr>
+<td>啟動與回報</td>
+<td><code>regs → accel</code> 送 1 位元 <code>start</code>、32 位元 <code>bias_cfg</code>。<code>accel → regs</code> 回傳 1 位元 <code>busy</code>、<code>done</code> 和 32 位元 <code>sum</code>。</td>
+<td>Testbench 將 <code>done</code>、<code>busy</code> 分別接到 STATUS bit 1、bit 0。</td>
+</tr>
+<tr>
+<td>AXI4-Stream</td>
+<td>每側有 32 位元 DATA 及 1 位元 VALID、READY、LAST。READY 朝資料來源返回。</td>
+<td>DATA 與 LAST 在上升緣且 VALID、READY 都為 1 時一起傳輸。</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="_4">從程式碼追蹤每個區塊</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>檔案</th>
+<th>搜尋字串或區塊</th>
+<th>讀入與更新</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>axi_lite_regs_accel.v</code></td>
+<td><code>assign S_AXI_AWREADY</code>、<code>S_AXI_WREADY</code>、<code>S_AXI_ARREADY</code></td>
+<td>由緩衝佔用和 B/R 回應狀態決定何時接受新請求。</td>
+</tr>
+<tr>
+<td>同上</td>
+<td><code>always @(posedge ACLK)</code> 內的 AW/W 擷取</td>
+<td>AW 握手保存位址。W 握手保存資料和 WSTRB。各自設定 pending。</td>
+</tr>
+<tr>
+<td>同上</td>
+<td><code>aw_pending &amp;&amp; w_pending</code></td>
+<td>依位址與 WSTRB 更新 CONTROL 或 BIAS，產生 B 回應，並釋放兩個緩衝。CONTROL bit 0 寫 1 且 WSTRB bit 0 有效時會產生一拍 START。</td>
+</tr>
+<tr>
+<td>同上</td>
+<td><code>S_AXI_ARVALID &amp;&amp; S_AXI_ARREADY</code></td>
+<td>讀取 CONTROL、STATUS、BIAS 或 SUM 並鎖存在 RDATA。B/R 的 VALID 各自在握手後清除。</td>
+</tr>
+<tr>
+<td><code>axis_add.v</code></td>
+<td><code>assign s_ready</code></td>
+<td><code>busy &amp;&amp; !end_seen &amp;&amp; (!m_valid || m_ready)</code>。輸出槽可用且本包輸入尚未結束時才收資料。</td>
+</tr>
+<tr>
+<td>同上</td>
+<td><code>always @(posedge clk)</code> 內的 <code>start &amp;&amp; !busy</code></td>
+<td>初始化封包。鎖存偏移值、清除總和與完成旗標。</td>
+</tr>
+<tr>
+<td>同上</td>
+<td><code>s_valid &amp;&amp; s_ready</code></td>
+<td>計算 <code>s_data + bias</code>，將結果與 LAST 存入輸出槽。輸入 LAST 握手後鎖住本包的輸入端。</td>
+</tr>
+<tr>
+<td>同上</td>
+<td><code>m_valid &amp;&amp; m_ready</code></td>
+<td>將已送出的資料加進 SUM。若是輸出 LAST，同一拍清除 busy 並設定 done。</td>
+</tr>
+<tr>
+<td><code>previous/axi_lite_regs.v</code></td>
+<td><code>always @(posedge ACLK)</code></td>
+<td>同樣分開緩衝 AW/W、支援 WSTRB，並處理 B、AR、R。0x04 固定讀回 1，0x08 是一般 DATA。</td>
+</tr>
+</tbody>
+</table></div>
+<p>三個 RTL 的時序區塊都先處理重置。時序賦值用 <code>&lt;=</code>，條件判斷使用該上升緣當下的值。同一拍若輸出槽送走舊資料又接收新資料，<code>sum</code> 累加舊的 <code>m_data</code>，輸入分支則用新資料補滿輸出槽。</p>
+<h3 id="_5">一個封包的時序</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>當拍事件</th>
+<th>上升緣更新後</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>加速器閒置且接受 START</td>
+<td><code>busy=1</code>，<code>done=0</code>，<code>sum=0</code>，鎖存 BIAS。</td>
+</tr>
+<tr>
+<td>輸入完成握手</td>
+<td>輸出槽存入加法結果。若這筆是輸入 LAST，<code>end_seen=1</code>，停止接受後續輸入。</td>
+</tr>
+<tr>
+<td>輸出有效但下游尚未 READY</td>
+<td><code>m_valid</code>、<code>m_data</code>、<code>m_last</code> 保持，SUM 等待握手。</td>
+</tr>
+<tr>
+<td>帶 LAST 的輸出完成握手</td>
+<td>SUM 加入最後一筆，<code>busy=0</code>、<code>done=1</code>。done 保持到下次接受 START 或 reset。</td>
+</tr>
+</tbody>
+</table></div>
+<p>例如 BIAS 為 10、輸入為 0 到 7，每筆輸出依序為 10 到 17。最後一筆 17 等待接收時，前七筆若都已送出，SUM 為 91。收下最後一筆後，SUM 為 108。每筆加法與總和都只保留低 32 位元。</p>
+<h3 id="testbench">Testbench 怎麼驗證</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>區塊</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tb_soc_accel</code> 的 <code>always #5</code></td>
+<td>產生整合模擬時脈。</td>
+</tr>
+<tr>
+<td><code>write_reg</code>、<code>read_check</code></td>
+<td>送出 MMIO 交易並檢查回應碼與預期讀值。現有寫入測試讓 AW 和 W 同時送出。</td>
+</tr>
+<tr>
+<td><code>send_frame</code></td>
+<td>在下降緣驅動輸入，等到上升緣握手才換下一筆，最後一筆帶 LAST。</td>
+</tr>
+<tr>
+<td><code>run_frame</code></td>
+<td>設定 BIAS、寫 START，並行驅動來源與下游 READY，最後檢查 STATUS、SUM、筆數及背壓覆蓋。</td>
+</tr>
+<tr>
+<td><code>always @(posedge clk)</code> scoreboard</td>
+<td>檢查資料、順序、LAST 與等待期間的輸出穩定性。每次輸出握手寫一行 CSV。</td>
+</tr>
+<tr>
+<td>另一個 <code>always @(posedge clk)</code></td>
+<td>全域 watchdog，避免交易卡住時模擬無限等待。</td>
+</tr>
+<tr>
+<td><code>initial</code></td>
+<td>建立 VCD、CSV，執行四個完成的封包，另測試中途 reset 清除尚未輸出的一筆資料。</td>
+</tr>
+<tr>
+<td><code>tb_axi_lite_regs</code></td>
+<td>時脈產生器、watchdog、讀寫 tasks 與 <code>initial</code> 測試流程共同檢查前課暫存器行為。</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="check_results.py">Python checker</a> 用參考公式比對 CSV 的資料、順序與 LAST。RTL 的 STATUS、SUM 讀回值則由 testbench 檢查。可直接比對 <a href="evidence/simulation.log">模擬紀錄</a>、<a href="evidence/results.csv">CSV</a> 與 <a href="evidence/wave.vcd">VCD</a>。</p>
+<h3 id="windows-powershell">Windows PowerShell 快速開始</h3>
+<p>從 <code>lesson02</code> 目錄執行，輸出會放在 <code>build</code>。執行原則設定只套用於這次啟動的 PowerShell。</p>
+<pre><code class="language-powershell">powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\run.ps1
+python .\check_results.py .\build\results.csv
+gtkwave .\build\wave.vcd .\axi_stream_accel.gtkw
+</code></pre>
+<p>載入 <a href="axi_stream_accel.gtkw">GTKWave 配置</a>後，時脈、運算狀態和串流輸入／輸出預設展開。AXI4-Lite 的五個通道、暫存器內部訊號及 testbench 計數器可按需展開。先找 <code>m_valid=1</code>、<code>m_ready=0</code>，再沿時脈追到最後一筆完成握手。前課回歸則可使用 <a href="previous/axi_lite.gtkw">previous 的 GTKWave 配置</a>。</p>
+<h2 id="_6">工具與安裝</h2>
+<p>必要：Icarus Verilog（iverilog、vvp）、Python 3；GTKWave 僅用於看波形。</p>
+<p>Windows 已有原生 Icarus Verilog 時，可用上面的 PowerShell 流程。若選擇 WSL2 Ubuntu，在系統管理員 PowerShell 執行 <code>wsl --install -d Ubuntu</code>，依提示重開並建立帳號，再在 Ubuntu 終端機執行：</p>
+<pre><code class="language-bash">sudo apt update
+sudo apt install -y iverilog python3 gtkwave
+iverilog -V
+python3 --version
+</code></pre>
+<p>Linux Ubuntu 使用同一組 apt 指令。WSL 的 GTKWave GUI 需要可用的 WSLg；沒有 GUI 仍可跑完全部自動檢查。已有 Vivado 者也可使用 XSim，無需為本課重裝 Vivado、Vitis 或 PetaLinux。</p>
+<p>Icarus 官方安裝說明：https://steveicarus.github.io/iverilog/usage/installation.html</p>
+<p>本教材在 Icarus 12.0 跑過；XSim 指令有提供，但本次未在 XSim 執行。</p>
+<h2 id="100120">100–120 分鐘實作流程</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>時間</th>
+<th>工作</th>
+<th>過關條件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0–10 分</td>
+<td>重跑前次測試</td>
+<td>看到 ALL TESTS PASSED；說明 AW 與 W 可分開握手</td>
+</tr>
+<tr>
+<td>10–25 分</td>
+<td>理解新暫存器與資料流</td>
+<td>能說明 CONTROL、STATUS、BIAS、SUM 的關係</td>
+</tr>
+<tr>
+<td>25–45 分</td>
+<td>讀 axis_add.v、先預測再跑結果</td>
+<td>算出 0..7 加 10 後總和 108</td>
+</tr>
+<tr>
+<td>45–65 分</td>
+<td>執行整合 testbench 與 Python checker</td>
+<td>四個 frame、15 個輸出 beat 全通過</td>
+</tr>
+<tr>
+<td>65–90 分</td>
+<td>GTKWave 檢查背壓與 TLAST</td>
+<td>找出至少一段 valid=1、ready=0 的資料保持區間</td>
+</tr>
+<tr>
+<td>90–105 分</td>
+<td>改測試值、更新參考值後重跑</td>
+<td>能解釋修改前後的資料與總和</td>
+</tr>
+<tr>
+<td>105–120 分</td>
+<td>選一個延伸挑戰、錄製展示</td>
+<td>展示設定、傳輸、背壓、done 與 sum</td>
+</tr>
+</tbody>
+</table></div>
+<p>如果只有一小時，完成到自動檢查與一段背壓波形；延伸練習留待下次。</p>
+<h3 id="1">步驟 1：前次回歸</h3>
+<p>在解壓後的 <code>zynq_lesson02</code> 目錄執行：</p>
+<pre><code class="language-bash">cd previous
+iverilog -g2012 -s tb_axi_lite_regs -o sim.vvp axi_lite_regs.v tb_axi_lite_regs.v
+vvp sim.vvp
+cd ..
+</code></pre>
+<p>舊版 STATUS 固定回傳 1；新版 STATUS 有真實 busy/done，reset 值改為 0。不要把舊版的固定 ready 解讀為新版 busy。</p>
+<h3 id="2">步驟 2：建立控制與資料路徑的觀念</h3>
+<p>Testbench 中的 AXI4-Lite tasks 扮演「PS 發出 MMIO 讀寫」的功能角色，並不是 ARM 指令模擬。Stream source/sink 扮演未來 DMA 的兩端；本課還沒有 DMA、AXI memory-mapped 資料介面或 DDR 模型。</p>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>byte offset</th>
+<th>名稱</th>
+<th>行為</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x00</td>
+<td>CONTROL</td>
+<td>WSTRB[0]=1 且寫入 bit0=1，產生一個 start pulse；讀回為上次寫入值，非自動清除</td>
+</tr>
+<tr>
+<td>0x04</td>
+<td>STATUS</td>
+<td>bit0=busy，bit1=done；reset=0；唯讀</td>
+</tr>
+<tr>
+<td>0x08</td>
+<td>BIAS（前次 DATA）</td>
+<td>32-bit RW；支援 byte strobe；start 被接受時鎖存</td>
+</tr>
+<tr>
+<td>0x0C</td>
+<td>SUM</td>
+<td>已完成輸出握手的 y 總和；32-bit 唯讀；start 清零</td>
+</tr>
+</tbody>
+</table></div>
+<p>軟體順序：確認 idle → 寫 BIAS → 寫 CONTROL=1 → 傳送一個 packet → 等 STATUS=2 → 讀 SUM。</p>
+<p>設計規則：busy 期間的 start 會忽略；done 保持到下一次接受 start 或 reset；沒有收到 TLAST 就不會 done。start 與最後一筆輸出恰好同週期時仍依舊 busy 忽略，請等 idle 再啟動。正在處理的 packet 使用鎖存的 bias，後續 BIAS 寫入只影響下次 packet。</p>
+<h3 id="3-rtl">步驟 3：讀 RTL</h3>
+<p><code>rtl/axi_lite_regs_accel.v</code> 延續前次的暫存器介面；<code>rtl/axis_add.v</code> 計算：</p>
+<pre><code class="language-text">y = (x + latched_bias) modulo 2^32
+SUM = 所有已被下游接收的 y 相加，取低 32 bit
+</code></pre>
+<p>資料在時脈上升緣的 <code>TVALID &amp;&amp; TREADY</code> 才被傳輸。送端不能等 READY 才提出 VALID；若 VALID=1、READY=0，送端必須保持 VALID 與資料、TLAST，直到握手。參見 Arm AXI-Stream 規格：https://documentation-service.arm.com/static/64819f1516f0f201aa6b963c</p>
+<p>本核心有一個輸出暫存槽：槽空或下游本週期會取走資料時，才能再收一筆。輸入 TLAST 被收下後禁止收下一個 packet；只有輸出 TLAST 真正握手才設定 done。這能避免下游停住最後一筆時，軟體過早看見完成。</p>
+<p>所有資料都是完整 32-bit word，省略 TKEEP/TUSER；支援 TLAST、單一 clock、同步低有效 reset。加法與總和皆為無號 modulo 運算，沒有飽和或溢位旗標。</p>
+<h3 id="4">步驟 4：跑整合模擬</h3>
+<pre><code class="language-powershell">powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\run.ps1
+python .\check_results.py .\build\results.csv
+gtkwave .\build\wave.vcd .\axi_stream_accel.gtkw
+</code></pre>
+<p>若偏好 XSim，在已設定 Vivado 環境的 shell 執行：</p>
+<pre><code class="language-bash">vivado -mode batch -source run_xsim.tcl
+python3 check_results.py build_xsim/results.csv
+</code></pre>
+<p>Windows 可以在 Vivado Tcl Console 切換到本目錄後 <code>source run_xsim.tcl</code>。不要同時執行兩份模擬去寫同一個輸出目錄。</p>
+<h3 id="5">步驟 5：驗證與預期結果</h3>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>測試</th>
+<th>x</th>
+<th>bias</th>
+<th>y</th>
+<th>SUM</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>下游反覆背壓</td>
+<td>0..7</td>
+<td>10</td>
+<td>10..17</td>
+<td>108 / 0x6C</td>
+</tr>
+<tr>
+<td>重啟、輸入插入空拍</td>
+<td>10..13</td>
+<td>1</td>
+<td>11..14</td>
+<td>50 / 0x32</td>
+</tr>
+<tr>
+<td>單筆 packet、溢位</td>
+<td>0xFFFFFFFF</td>
+<td>1</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>中途 reset 後重新啟動</td>
+<td>0..1</td>
+<td>3</td>
+<td>3..4</td>
+<td>7</td>
+</tr>
+</tbody>
+</table></div>
+<p>另有中途 reset 測試：保留一筆尚未輸出的資料後 reset，檢查 pending output、busy、done、sum 都被清除。這筆被中止資料不應出現在 results.csv。</p>
+<p>最後應看到：</p>
+<pre><code class="language-text">ALL TESTS PASSED
+PYTHON CHECK PASSED: 15 output beats
+</code></pre>
+<p>TB scoreboard 檢查輸出內容、順序、筆數、TLAST、背壓期間 payload 穩定及 timeout；Python 再用獨立公式比對實際 RTL 輸出的 CSV。<code>evidence/</code> 保存本次跑出的 log、CSV 和 VCD，執行練習會另外產生你自己的 build 輸出。</p>
+<p>波形加入：clk、rstn、start、busy、done、bias_cfg、s_valid/s_ready/s_data/s_last、m_valid/m_ready/m_data/m_last、sum。</p>
+<p>觀察並回答：</p>
+<ol>
+<li>m_ready 拉低後，哪一拍 s_ready 才拉低？為何一個空槽還能接收一筆？</li>
+<li>m_valid=1 且 m_ready=0 時，m_data/m_last 是否保持？</li>
+<li>最後一筆 s_last 已握手但 m_ready=0 時，done 是否仍為 0？</li>
+<li>sum 為何只在輸出握手增加？模擬波形中 NBA 更新後才看得到新值。</li>
+</ol>
+<h3 id="6">步驟 6：做一次實際修改</h3>
+<p>把第一個 run_frame 的 bias 10 改成 20，SUM 108 改成 188；同時更新 Python frames 第一筆 bias。先預測 y=20..27，再重跑。故意只改一側一次，確認 checker 會報錯；最後恢復一致並通過。</p>
+<h2 id="_7">延伸挑戰（選一項）</h2>
+<ol>
+<li>改寫送端 task，連續多拍保持 TVALID，握手後直接換下一筆；下游一直 READY。以週期計數量測 steady-state throughput，目標一拍一筆。現有送端含空拍，因此本課結果不是峰值吞吐量證明。</li>
+<li>在 busy 期間修改 BIAS，確認當前 packet 使用舊 bias、下個 packet 使用新 bias。</li>
+<li>對 AW-before-W、W-before-AW，以及 BREADY/RREADY 長時間為 0 增加測試。原有 AXI4-Lite TB 主要讓 AW/W 同時抵達，本課未補齊其協定角落案例。</li>
+<li>增加 timeout/error 狀態處理遺失 TLAST，先定義錯誤後要不要丟棄 buffered output。</li>
+</ol>
+<h2 id="_8">驗證範圍與限制</h2>
+<p>本次實際通過 Icarus 12.0 RTL 行為模擬、前次回歸與 Python 結果比對。沒有執行 XSim、合成、實作、STA、AXI VIP 全面協定檢查，也沒有板上驗證。TB 直接連接兩個 RTL module；尚未包成可匯入 Vivado Block Design 的完整 IP。</p>
+<p>保留前次簡化政策：未映射位址讀 0、寫忽略且回 OKAY；STATUS/SUM 的寫入忽略。未涵蓋所有 AXI4-Lite 交錯、非法存取與 reset 中途交易。不得描述為完整 AXI compliance certification。</p>
+<h2 id="_9">後續週末課程路線</h2>
+<div class="table-scroll"><table>
+<thead>
+<tr>
+<th>課程</th>
+<th>作品增量</th>
+<th>無板子時可做的驗證</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>01（前次教材）</td>
+<td>AXI4-Lite 暫存器</td>
+<td>register directed tests</td>
+</tr>
+<tr>
+<td>02（本次）</td>
+<td>start/busy/done + AXI4-Stream 加偏移值</td>
+<td>RTL、背壓、TLAST、Python reference</td>
+</tr>
+<tr>
+<td>03</td>
+<td>串流 FIFO 與連續傳輸、AXI4-Lite 角落案例</td>
+<td>randomized stalls、吞吐週期、協定檢查</td>
+</tr>
+<tr>
+<td>04</td>
+<td>DMA 概念、memory/descriptor 行為模型</td>
+<td>模擬 memory→stream→accelerator→memory；明確標註不是 AMD AXI DMA IP</td>
+</tr>
+<tr>
+<td>05</td>
+<td>PS/PL 通訊、實際 AXI DMA IP 模擬（依工具環境）</td>
+<td>AXI VIP 或 BFM + 記憶體模型；不把模型當真 DDR</td>
+</tr>
+<tr>
+<td>06</td>
+<td>Embedded Linux/QEMU、cross compile、device tree</td>
+<td>以 Zynq-7000 為預設軟體學習目標；啟動 Linux 與跑程式，另建 mock device；不自動連接自訂 RTL</td>
+</tr>
+<tr>
+<td>07</td>
+<td>Linux 控制加速器的軟硬體介面</td>
+<td>mock backend 或明確架設 QEMU/SystemC/RTL co-simulation</td>
+</tr>
+<tr>
+<td>08</td>
+<td>完整展示、測試矩陣與效能報告</td>
+<td>模擬週期/模型吞吐量；不宣稱實機加速比</td>
+</tr>
+</tbody>
+</table></div>
+<p>真正 AXI DMA 的 MM2S 是 memory-mapped→stream，S2MM 是 stream→memory-mapped；本課的 TB source/sink 不具備這些 memory-mapped 交易。
+AMD 參考：https://docs.amd.com/r/en-US/pg021_axi_dma/Core-Overview</p>
+<p>QEMU 主要執行 PS 軟體。要把它連到自訂 PL 模型，需要額外 co-simulation 架構與版本相容性處理，不是一般 QEMU 啟動就會模擬 Verilog。
+AMD 說明：https://xilinx-wiki.atlassian.net/wiki/spaces/A/pages/862421112</p>
+<p>需實體硬體才能驗證：板上 boot、真實 DDR/cache coherency、DMA 實體 buffer/cache 維護效果、中斷實際延遲、時脈/重置與 IO、ILA、功耗與實機效能。合成/STA 本身可離線做，但無法取代實機驗證。</p>
+<h2 id="_10">下次銜接紀錄</h2>
+<p>教材狀態：Lesson 02 已產出並由作者環境模擬通過。學員狀態：待你執行確認。
+下次預設從 Lesson 03 開始前，確認你自己的兩行 PASS、第一段背壓波形，以及對 done 時機的解釋；若未通過，先排除錯誤再前進。請保留你的 log 與修改版程式作為進度證據。</p></main>
+</div>
+</body>
+</html>

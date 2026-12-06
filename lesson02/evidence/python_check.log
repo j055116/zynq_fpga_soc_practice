@@ -1,0 +1,5 @@
+REFERENCE n=8 sum=108
+REFERENCE n=4 sum=50
+REFERENCE n=1 sum=0
+REFERENCE n=2 sum=7
+PYTHON CHECK PASSED: 15 output beats

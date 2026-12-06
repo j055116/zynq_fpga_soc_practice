@@ -1,0 +1,135 @@
+[*] Lesson 2 - AXI4-Lite controlled AXI4-Stream accelerator
+[dumpfile] "build/wave.vcd"
+[timestart] 0
+[size] 1500 900
+*-11.000000 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1
+[sst_width] 220
+[signals_width] 365
+[sst_expanded] 0
+@800200
+-Clock and Reset
+@28
+tb_soc_accel.clk
+tb_soc_accel.rstn
+@1000200
+-Clock and Reset
+@800200
+-Accelerator Control and Status
+@28
+tb_soc_accel.start
+@24
+tb_soc_accel.bias_cfg[31:0]
+@28
+tb_soc_accel.busy
+tb_soc_accel.done
+@24
+tb_soc_accel.sum[31:0]
+tb_soc_accel.accel.bias[31:0]
+@28
+tb_soc_accel.accel.end_seen
+@1000200
+-Accelerator Control and Status
+@800200
+-AXI4-Stream Input (source to accelerator)
+@28
+tb_soc_accel.s_valid
+tb_soc_accel.s_ready
+@24
+tb_soc_accel.s_data[31:0]
+@28
+tb_soc_accel.s_last
+@1000200
+-AXI4-Stream Input (source to accelerator)
+@800200
+-AXI4-Stream Output (accelerator to sink)
+@28
+tb_soc_accel.m_valid
+tb_soc_accel.m_ready
+@24
+tb_soc_accel.m_data[31:0]
+@28
+tb_soc_accel.m_last
+@1000200
+-AXI4-Stream Output (accelerator to sink)
+@c00200
+-AXI4-Lite AW - Write Address
+@28
+tb_soc_accel.awvalid
+tb_soc_accel.awready
+@22
+tb_soc_accel.awaddr[7:0]
+@1401200
+-AXI4-Lite AW - Write Address
+@c00200
+-AXI4-Lite W - Write Data
+@28
+tb_soc_accel.wvalid
+tb_soc_accel.wready
+@22
+tb_soc_accel.wdata[31:0]
+@28
+tb_soc_accel.wstrb[3:0]
+@1401200
+-AXI4-Lite W - Write Data
+@c00200
+-AXI4-Lite B - Write Response
+@28
+tb_soc_accel.bvalid
+tb_soc_accel.bready
+tb_soc_accel.bresp[1:0]
+@1401200
+-AXI4-Lite B - Write Response
+@c00200
+-AXI4-Lite AR - Read Address
+@28
+tb_soc_accel.arvalid
+tb_soc_accel.arready
+@22
+tb_soc_accel.araddr[7:0]
+@1401200
+-AXI4-Lite AR - Read Address
+@c00200
+-AXI4-Lite R - Read Data and Response
+@28
+tb_soc_accel.rvalid
+tb_soc_accel.rready
+@22
+tb_soc_accel.rdata[31:0]
+@28
+tb_soc_accel.rresp[1:0]
+@1401200
+-AXI4-Lite R - Read Data and Response
+@c00200
+-Register Interface Internals
+@22
+tb_soc_accel.regs.control_reg[31:0]
+tb_soc_accel.regs.data_reg[31:0]
+@28
+tb_soc_accel.regs.aw_pending
+tb_soc_accel.regs.w_pending
+@22
+tb_soc_accel.regs.awaddr_buf[7:0]
+tb_soc_accel.regs.wdata_buf[31:0]
+@28
+tb_soc_accel.regs.wstrb_buf[3:0]
+@1401200
+-Register Interface Internals
+@c00200
+-Testbench Scoreboard and Stall Counters
+@24
+tb_soc_accel.frame_n
+tb_soc_accel.sent
+tb_soc_accel.received
+tb_soc_accel.in_stalls
+tb_soc_accel.out_stalls
+tb_soc_accel.cycles
+tb_soc_accel.expect_base[31:0]
+tb_soc_accel.expect_bias[31:0]
+@28
+tb_soc_accel.stalled
+@24
+tb_soc_accel.held_data[31:0]
+@28
+tb_soc_accel.held_last
+@1401200
+-Testbench Scoreboard and Stall Counters

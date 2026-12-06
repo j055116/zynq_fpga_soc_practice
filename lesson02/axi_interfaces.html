@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AXI4-Lite 與 AXI4-Stream | Zynq Lesson 2</title>
+  <style>
+    :root { color-scheme: light; --ink: #182b40; --blue: #07567d; --line: #cfdae3; --pale: #ecf5fa; --green: #e5f4ec; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: #f5f8fa; font: 1rem/1.7 system-ui, "Microsoft JhengHei", sans-serif; }
+    main { width: min(100% - 2rem, 66rem); margin: 2rem auto; background: white; padding: clamp(1rem, 5vw, 3.5rem); border: 1px solid var(--line); border-radius: 1rem; }
+    h1, h2, h3 { line-height: 1.3; }
+    h1 { font-size: clamp(1.8rem, 5vw, 3rem); margin: 1rem 0; }
+    h2 { margin-top: 2.6rem; padding-bottom: .5rem; border-bottom: 1px solid var(--line); scroll-margin-top: 1rem; }
+    p, li { max-width: 74ch; }
+    a { color: var(--blue); text-underline-offset: .18em; }
+    :focus-visible { outline: 3px solid #0b75aa; outline-offset: 3px; }
+    nav { display: flex; flex-wrap: wrap; gap: .4rem 1rem; padding: .8rem 0; }
+    code { font-family: Consolas, monospace; background: #edf2f6; padding: .08em .26em; border-radius: .22em; }
+    .table { overflow-x: auto; margin: 1rem 0; }
+    table { width: 100%; min-width: 32rem; border-collapse: collapse; }
+    caption { text-align: left; font-weight: 650; padding: 0 0 .45rem; }
+    th, td { text-align: left; border: 1px solid var(--line); padding: .55rem .7rem; vertical-align: top; }
+    thead th { background: var(--pale); }
+    tr.transfer { background: var(--green); }
+    aside, details { background: var(--pale); border-left: .25rem solid #387d9f; padding: .7rem 1rem; margin: 1rem 0; }
+    summary { cursor: pointer; font-weight: 650; }
+    details p { margin-bottom: .3rem; }
+    footer { margin-top: 2rem; border-top: 1px solid var(--line); padding-top: .5rem; }
+    @media print { body, main { background: white; } main { margin: 0; width: 100%; border: 0; } nav { display: none; } }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <a href="README.html">← Lesson 2 RTL 與 testbench 導覽</a>
+    <h1>AXI4-Lite 與 AXI4-Stream</h1>
+    <p>在 Lesson 2，<strong>AXI4-Lite 負責設定與讀回狀態</strong>，<strong>AXI4-Stream 負責逐筆收送運算資料</strong>。兩者都用 VALID 和 READY 約定哪個時脈上升緣完成傳輸。</p>
+    <nav aria-label="章節">
+      <a href="#handshake">握手規則</a>
+      <a href="#lite">AXI4-Lite</a>
+      <a href="#stream">AXI4-Stream</a>
+      <a href="#example">Lesson 2 實例</a>
+    </nav>
+  </header>
+
+  <section id="handshake">
+    <h2>握手規則</h2>
+    <p>送端用 <code>VALID</code> 表示資料已備妥，收端用 <code>READY</code> 表示能接收。上升緣取樣到兩者同時為 1 時，該通道才傳輸一筆。</p>
+    <p>送端有資料就可提出 VALID，無需等待 READY。若尚未握手，送端需保持 VALID、資料與同筆的附加訊號，直到握手完成。</p>
+    <aside><strong>背壓</strong>是收端暫時拉低 READY，讓送端保留尚未交付的資料。</aside>
+  </section>
+
+  <section id="lite">
+    <h2>AXI4-Lite 暫存器介面</h2>
+    <p>AXI4-Lite 是帶位址的讀寫介面，常用於軟體存取硬體暫存器。每筆讀寫交易只有一筆資料，讀寫各自使用獨立通道。</p>
+    <div class="table" tabindex="0" role="region" aria-label="AXI4-Lite 五個通道">
+      <table>
+        <caption>五個通道各自握手</caption>
+        <thead><tr><th scope="col">通道</th><th scope="col">位址、資料或回應方向</th><th scope="col">主要訊號</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">AW · 寫入位址</th><td>主端 → 周邊</td><td><code>AWADDR</code>、<code>AWVALID</code>、<code>AWREADY</code></td></tr>
+          <tr><th scope="row">W · 寫入資料</th><td>主端 → 周邊</td><td><code>WDATA</code>、<code>WSTRB</code>、<code>WVALID</code>、<code>WREADY</code></td></tr>
+          <tr><th scope="row">B · 寫入回應</th><td>周邊 → 主端</td><td><code>BRESP</code>、<code>BVALID</code>、<code>BREADY</code></td></tr>
+          <tr><th scope="row">AR · 讀取位址</th><td>主端 → 周邊</td><td><code>ARADDR</code>、<code>ARVALID</code>、<code>ARREADY</code></td></tr>
+          <tr><th scope="row">R · 讀取資料與回應</th><td>周邊 → 主端</td><td><code>RDATA</code>、<code>RRESP</code>、<code>RVALID</code>、<code>RREADY</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>寫入 BIAS</h3>
+    <ol>
+      <li>主端以 AW 送出位址 <code>0x08</code>，以 W 送出 <code>WDATA=10</code> 和 <code>WSTRB=4'b1111</code>。本課資料寬度是 32 位元，因此 4 個 strobe 位元各控制一個 byte。</li>
+      <li>兩條通道可在不同拍握手。周邊各自緩衝位址與資料，兩者都備妥後才更新 BIAS。</li>
+      <li>周邊在 B 通道回傳 <code>BRESP=2'b00</code>（OKAY），主端以 <code>BREADY</code> 接收寫入回應。</li>
+    </ol>
+    <h3>讀取 STATUS</h3>
+    <p>主端先用 AR 送出 <code>0x04</code>。位址握手後，周邊將狀態與回應碼放到 R 通道，等主端用 <code>RREADY</code> 接收。</p>
+    <p>本課的 AW 與 W 可各自緩衝，但整合 testbench 同拍送出這兩個請求。可從控制 RTL 追蹤 <code>aw_pending</code> 和 <code>w_pending</code> 的更新條件。<a href="rtl/axi_lite_regs_accel.v">控制 RTL</a> · <a href="tb/tb_soc_accel.v">整合 testbench</a></p>
+  </section>
+
+  <section id="stream">
+    <h2>AXI4-Stream 串流介面</h2>
+    <p>一條串流在一對送端與收端之間朝固定方向傳送資料。每次握手送出一筆，稱為一個 <em>beat</em>。每筆資料沒有暫存器位址。若使用封包，<code>TLAST=1</code> 標記最後一筆。</p>
+    <div class="table" tabindex="0" role="region" aria-label="AXI4-Stream 訊號對照">
+      <table>
+        <caption>協定訊號與 axis_add 的接腳</caption>
+        <thead><tr><th scope="col">協定訊號</th><th scope="col">輸入端</th><th scope="col">輸出端</th><th scope="col">用途</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>TDATA</code></th><td><code>s_data</code></td><td><code>m_data</code></td><td>本課每筆 32 位元資料。</td></tr>
+          <tr><th scope="row"><code>TVALID</code></th><td><code>s_valid</code></td><td><code>m_valid</code></td><td>送端表示這筆有效。</td></tr>
+          <tr><th scope="row"><code>TREADY</code></th><td><code>s_ready</code></td><td><code>m_ready</code></td><td>收端表示能接收，方向與資料相反。</td></tr>
+          <tr><th scope="row"><code>TLAST</code></th><td><code>s_last</code></td><td><code>m_last</code></td><td>隨資料一起傳送的封包結尾標記。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><code>axis_add</code> 有一個輸出緩衝槽。下游暫停時，空槽仍能接收一筆輸入。若槽中已有未交付資料，核心會拉低 <code>s_ready</code>，將背壓往上游傳。<a href="rtl/axis_add.v">運算 RTL</a></p>
+    <div class="table" tabindex="0" role="region" aria-label="最後一筆等待下游的時序">
+      <table>
+        <caption>示意時序：最後一筆輸出 17 等待下游</caption>
+        <thead><tr><th scope="col">上升緣</th><th scope="col">取樣到 VALID / READY</th><th scope="col">DATA / LAST</th><th scope="col">是否傳輸</th><th scope="col">更新後 SUM / done</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">第 1 拍</th><td>1 / 0</td><td>17 / 1</td><td>等待</td><td>91 / 0</td></tr>
+          <tr><th scope="row">第 2 拍</th><td>1 / 0</td><td>17 / 1</td><td>繼續等待</td><td>91 / 0</td></tr>
+          <tr class="transfer"><th scope="row">第 3 拍</th><td>1 / 1</td><td>17 / 1</td><td>完成握手</td><td>108 / 1</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <details>
+      <summary>如果第 3 拍的 READY 仍然是 0？</summary>
+      <p>資料 17 和 LAST 繼續留在輸出槽，SUM 仍為 91，done 仍為 0。等下游真的接收最後一筆，核心才更新兩個值。</p>
+    </details>
+  </section>
+
+  <section id="example">
+    <h2>兩個介面如何配合</h2>
+    <ol>
+      <li><strong>AXI4-Lite 設定</strong>。寫 <code>0x08 BIAS = 10</code>，再寫 <code>0x00 CONTROL = 1</code> 啟動。</li>
+      <li><strong>AXI4-Stream 傳資料</strong>。送入 0 到 7，最後一筆輸入帶 LAST。核心用鎖存的 BIAS 逐筆運算，輸出 10 到 17。</li>
+      <li><strong>AXI4-Lite 讀結果</strong>。最後一筆輸出握手後，<code>0x04 STATUS</code> 讀回 2（done 為 1、busy 為 0），<code>0x0C SUM</code> 讀回 108。</li>
+    </ol>
+    <p>打開課程波形後，在 <code>tb_soc_accel</code> 先找 <code>start</code>，再追 <code>m_valid</code>、<code>m_ready</code>、<code>m_last</code>，最後看 <code>sum</code> 和 <code>done</code> 何時更新。<a href="evidence/wave.vcd">Lesson 2 波形檔</a></p>
+  </section>
+
+  <footer>
+    <p>規格來源 · <a href="https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/IHI0022H_amba_axi_protocol_spec.pdf#page=120">Arm AMBA AXI4-Lite</a> · <a href="https://documentation-service.arm.com/static/64819f1516f0f201aa6b963c#page=18">Arm AMBA AXI-Stream</a></p>
+  </footer>
+</main>
+</body>
+</html>
